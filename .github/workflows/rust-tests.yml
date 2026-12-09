@@ -17,11 +17,19 @@ jobs:
       - name: Set up Rust
         run: rustup update stable
 
-      - name: Check Rust version
-        run: rustc --version
+      - name: Check language versions
+        run: |
+          rustc --version
+          python3 --version
 
       - name: Run Check 7.2
         run: cargo +stable run --manifest-path rust/Cargo.toml --example test_requirements
 
       - name: Run Check 8.2
         run: cargo +stable run --manifest-path rust/Cargo.toml --example test_final_boundaries
+
+      - name: Run Check 10.1 - Python Benchmark
+        run: python3 python/src/benchmark_tracker.py
+
+      - name: Run Check 10.2 - Rust Benchmark
+        run: cargo +stable run --release --manifest-path rust/Cargo.toml --example benchmark_tracker
