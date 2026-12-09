@@ -1,0 +1,16 @@
+Run cargo +stable run --manifest-path rust/Cargo.toml --example test_requirements
+   Compiling livestock-tracker v0.1.0 (/home/runner/work/LiveStockCapstone/LiveStockCapstone/rust)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.96s
+     Running `rust/target/debug/examples/test_requirements`
+PASS: Animal tag validation
+PASS: Unknown animal validation
+PASS: Weight limits
+PASS: Withdrawal limits
+PASS: Overlapping treatments
+PASS: Sale restrictions
+PASS: Conflicting events
+PASS: Conflicting backdated treatment
+PASS: Death records
+PASS: Maximum herd capacity
+PASS: Leap year calculation
+All 11 requirement groups passed.
