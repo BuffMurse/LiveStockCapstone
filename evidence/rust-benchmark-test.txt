@@ -1,0 +1,10 @@
+cargo +stable run --release --manifest-path rust/Cargo.toml --example benchmark_tracker
+   Compiling livestock-tracker v0.1.0 (/home/runner/work/LiveStockCapstone/LiveStockCapstone/rust)
+    Finished `release` profile [optimized] target(s) in 2.67s
+     Running `rust/target/release/examples/benchmark_tracker`
+Trial 1: build_ms=1.588, query_ms=0.336, sellable=500/1000
+Trial 2: build_ms=1.107, query_ms=0.334, sellable=500/1000
+Trial 3: build_ms=1.081, query_ms=0.365, sellable=500/1000
+Trial 4: build_ms=1.079, query_ms=0.335, sellable=500/1000
+Trial 5: build_ms=1.085, query_ms=0.330, sellable=500/1000
+Median build_ms=1.085, median query_ms=0.335

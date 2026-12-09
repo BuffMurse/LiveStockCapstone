@@ -1,0 +1,7 @@
+Run python3 python/src/benchmark_tracker.py
+Trial 1: build_ms=15.644, query_ms=7.148, sellable=500/1000
+Trial 2: build_ms=16.724, query_ms=7.051, sellable=500/1000
+Trial 3: build_ms=15.609, query_ms=6.946, sellable=500/1000
+Trial 4: build_ms=15.466, query_ms=6.970, sellable=500/1000
+Trial 5: build_ms=15.444, query_ms=6.927, sellable=500/1000
+Median build_ms=15.609, median query_ms=6.970
