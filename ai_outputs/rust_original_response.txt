@@ -1,0 +1,502 @@
+Claude Sonnet 5.5 gave us four files for Rust when prompted: date.rs, error.rs, lib.rs, and main.rs
+-----------------------------------------------------------------------------------------------------------
+
+original date.rs file: 
+use std::fmt;
+
+use crate::TrackerError;
+
+/// A calendar date in the Gregorian calendar.
+// Field order matters: the derived ordering compares year, then month, then day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Date {
+    year: u16,
+    month: u8,
+    day: u8,
+}
+
+impl Date {
+    /// Creates a date, rejecting days that do not exist (such as 2025-02-29).
+    ///
+    /// The tracker's narrower range of valid dates is checked by its operations.
+    pub fn new(year: u16, month: u8, day: u8) -> Result<Self, TrackerError> {
+        if (1..=12).contains(&month) && (1..=days_in_month(year, month)).contains(&day) {
+            Ok(Self { year, month, day })
+        } else {
+            Err(TrackerError::NoSuchDate { year, month, day })
+        }
+    }
+
+    pub fn year(self) -> u16 {
+        self.year
+    }
+
+    pub(crate) fn plus_days(self, days: u32) -> Self {
+        (0..days).fold(self, |date, _| date.next_day())
+    }
+
+    fn next_day(self) -> Self {
+        if self.day < days_in_month(self.year, self.month) {
+            Self {
+                day: self.day + 1,
+                ..self
+            }
+        } else if self.month < 12 {
+            Self {
+                month: self.month + 1,
+                day: 1,
+                ..self
+            }
+        } else {
+            Self {
+                year: self.year + 1,
+                month: 1,
+                day: 1,
+            }
+        }
+    }
+}
+
+impl fmt::Display for Date {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// `month` must be in `1..=12`.
+fn days_in_month(year: u16, month: u8) -> u8 {
+    let leap_year =
+        year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    match month {
+        2 if leap_year => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+--------------------------------------------------------------------------------------------------------------------
+ original error.rs file:
+
+use std::error::Error;
+use std::fmt;
+
+use crate::Date;
+
+/// Why an operation was refused. A refused operation changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrackerError {
+    NoSuchDate {
+        year: u16,
+        month: u8,
+        day: u8,
+    },
+    DateOutOfRange(Date),
+    InvalidTag(String),
+    InvalidDrugName,
+    InvalidWithdrawalDays(u32),
+    InvalidWeight(u32),
+    DuplicateTag(String),
+    HerdFull,
+    UnknownAnimal(String),
+    /// The event is dated after the animal's sale or death.
+    AfterExit {
+        exit_date: Date,
+    },
+    /// The animal already has a sale or death.
+    AlreadyExited {
+        exit_date: Date,
+    },
+    /// A sale or death is dated before an event already on record.
+    PredatesRecordedEvent {
+        latest_date: Date,
+    },
+    /// A sale is dated before the animal clears withdrawal.
+    InWithdrawal {
+        clearance_date: Date,
+    },
+    /// A treatment would make the recorded sale illegal.
+    SaleConflict {
+        sale_date: Date,
+        clearance_date: Date,
+    },
+}
+
+impl fmt::Display for TrackerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoSuchDate { year, month, day } => {
+                write!(f, "no such date: {year:04}-{month:02}-{day:02}")
+            }
+            Self::DateOutOfRange(date) => {
+                write!(f, "date {date} is outside 2020-01-01 to 2035-12-31")
+            }
+            Self::InvalidTag(tag) => {
+                write!(f, "invalid tag {tag:?}: use 1-15 letters or digits")
+            }
+            Self::InvalidDrugName => write!(f, "drug name must be 1-50 characters"),
+            Self::InvalidWithdrawalDays(days) => {
+                write!(f, "withdrawal period of {days} days is outside 0-365")
+            }
+            Self::InvalidWeight(pounds) => {
+                write!(f, "weight of {pounds} lb is outside 1-3000")
+            }
+            Self::DuplicateTag(tag) => write!(f, "tag {tag} has already been added"),
+            Self::HerdFull => write!(f, "the herd is limited to 500 animals"),
+            Self::UnknownAnimal(tag) => write!(f, "no animal with tag {tag}"),
+            Self::AfterExit { exit_date } => write!(
+                f,
+                "event is dated after the animal's sale or death on {exit_date}"
+            ),
+            Self::AlreadyExited { exit_date } => write!(
+                f,
+                "animal already has a sale or death recorded on {exit_date}"
+            ),
+            Self::PredatesRecordedEvent { latest_date } => write!(
+                f,
+                "date is before an event already recorded on {latest_date}"
+            ),
+            Self::InWithdrawal { clearance_date } => {
+                write!(f, "animal is not sellable until {clearance_date}")
+            }
+            Self::SaleConflict {
+                sale_date,
+                clearance_date,
+            } => write!(
+                f,
+                "treatment conflicts with the sale on {sale_date}: \
+                 withdrawal would not clear until {clearance_date}"
+            ),
+        }
+    }
+}
+
+impl Error for TrackerError {}
+
+-----------------------------------------------------------------------------------------------------------------
+original lib.rs file: 
+
+//! In-memory tracking of livestock treatments and withdrawal periods.
+
+mod date;
+mod error;
+
+use std::collections::HashMap;
+use std::ops::RangeInclusive;
+
+pub use date::Date;
+pub use error::TrackerError;
+
+const MAX_ANIMALS: usize = 500;
+const TAG_LENGTH: RangeInclusive<usize> = 1..=15;
+const DRUG_NAME_LENGTH: RangeInclusive<usize> = 1..=50;
+const MAX_WITHDRAWAL_DAYS: u32 = 365;
+const WEIGHT_LB: RangeInclusive<u32> = 1..=3000;
+const EVENT_YEARS: RangeInclusive<u16> = 2020..=2035;
+
+/// Something that happened to an animal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    Treatment {
+        date: Date,
+        drug: String,
+        withdrawal_days: u32,
+    },
+    WeighIn {
+        date: Date,
+        weight_lb: u32,
+    },
+    Sale {
+        date: Date,
+    },
+    Death {
+        date: Date,
+    },
+}
+
+impl Event {
+    pub fn date(&self) -> Date {
+        match *self {
+            Self::Treatment { date, .. }
+            | Self::WeighIn { date, .. }
+            | Self::Sale { date }
+            | Self::Death { date } => date,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct Animal {
+    /// In the order recorded, which is not necessarily date order.
+    events: Vec<Event>,
+}
+
+impl Animal {
+    fn sale_date(&self) -> Option<Date> {
+        self.events.iter().find_map(|event| match *event {
+            Event::Sale { date } => Some(date),
+            _ => None,
+        })
+    }
+
+    /// The date of the sale or death, if either has happened.
+    fn exit_date(&self) -> Option<Date> {
+        self.events.iter().find_map(|event| match *event {
+            Event::Sale { date } | Event::Death { date } => Some(date),
+            _ => None,
+        })
+    }
+
+    /// The latest clearance date across all treatments.
+    fn clearance_date(&self) -> Option<Date> {
+        self.events
+            .iter()
+            .filter_map(|event| match *event {
+                Event::Treatment {
+                    date,
+                    withdrawal_days,
+                    ..
+                } => Some(date.plus_days(withdrawal_days)),
+                _ => None,
+            })
+            .max()
+    }
+
+    /// Checks that a treatment or weigh-in is not dated after a sale or death.
+    fn check_not_after_exit(&self, date: Date) -> Result<(), TrackerError> {
+        match self.exit_date() {
+            Some(exit_date) if date > exit_date => Err(TrackerError::AfterExit { exit_date }),
+            _ => Ok(()),
+        }
+    }
+
+    /// Checks that a sale or death on `date` fits the existing history.
+    fn check_can_exit(&self, date: Date) -> Result<(), TrackerError> {
+        if let Some(exit_date) = self.exit_date() {
+            return Err(TrackerError::AlreadyExited { exit_date });
+        }
+        match self.events.iter().map(Event::date).max() {
+            Some(latest_date) if date < latest_date => {
+                Err(TrackerError::PredatesRecordedEvent { latest_date })
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Records for a herd of up to 500 animals.
+///
+/// Tags are matched without regard to capitalization.
+#[derive(Debug, Default)]
+pub struct Tracker {
+    /// Keyed by uppercased tag.
+    animals: HashMap<String, Animal>,
+}
+
+impl Tracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_animal(&mut self, tag: &str) -> Result<(), TrackerError> {
+        let key = tag_key(tag)?;
+        if self.animals.contains_key(&key) {
+            return Err(TrackerError::DuplicateTag(tag.to_owned()));
+        }
+        if self.animals.len() >= MAX_ANIMALS {
+            return Err(TrackerError::HerdFull);
+        }
+        self.animals.insert(key, Animal::default());
+        Ok(())
+    }
+
+    pub fn record_treatment(
+        &mut self,
+        tag: &str,
+        date: Date,
+        drug: &str,
+        withdrawal_days: u32,
+    ) -> Result<(), TrackerError> {
+        check_date(date)?;
+        if !DRUG_NAME_LENGTH.contains(&drug.chars().count()) {
+            return Err(TrackerError::InvalidDrugName);
+        }
+        if withdrawal_days > MAX_WITHDRAWAL_DAYS {
+            return Err(TrackerError::InvalidWithdrawalDays(withdrawal_days));
+        }
+
+        let animal = self.animal_mut(tag)?;
+        animal.check_not_after_exit(date)?;
+        if let Some(sale_date) = animal.sale_date() {
+            let clearance_date = date.plus_days(withdrawal_days);
+            if clearance_date > sale_date {
+                return Err(TrackerError::SaleConflict {
+                    sale_date,
+                    clearance_date,
+                });
+            }
+        }
+
+        animal.events.push(Event::Treatment {
+            date,
+            drug: drug.to_owned(),
+            withdrawal_days,
+        });
+        Ok(())
+    }
+
+    pub fn record_weigh_in(
+        &mut self,
+        tag: &str,
+        date: Date,
+        weight_lb: u32,
+    ) -> Result<(), TrackerError> {
+        check_date(date)?;
+        if !WEIGHT_LB.contains(&weight_lb) {
+            return Err(TrackerError::InvalidWeight(weight_lb));
+        }
+
+        let animal = self.animal_mut(tag)?;
+        animal.check_not_after_exit(date)?;
+
+        animal.events.push(Event::WeighIn { date, weight_lb });
+        Ok(())
+    }
+
+    pub fn record_sale(&mut self, tag: &str, date: Date) -> Result<(), TrackerError> {
+        check_date(date)?;
+
+        let animal = self.animal_mut(tag)?;
+        animal.check_can_exit(date)?;
+        if let Some(clearance_date) = animal.clearance_date()
+            && date < clearance_date
+        {
+            return Err(TrackerError::InWithdrawal { clearance_date });
+        }
+
+        animal.events.push(Event::Sale { date });
+        Ok(())
+    }
+
+    pub fn record_death(&mut self, tag: &str, date: Date) -> Result<(), TrackerError> {
+        check_date(date)?;
+
+        let animal = self.animal_mut(tag)?;
+        animal.check_can_exit(date)?;
+
+        animal.events.push(Event::Death { date });
+        Ok(())
+    }
+
+    /// Whether the animal is unsold, alive, and clear of every withdrawal
+    /// period on `date`.
+    ///
+    /// This does not consider weigh-ins: [`Tracker::record_sale`] also refuses
+    /// a date earlier than any recorded event.
+    pub fn is_sellable(&self, tag: &str, date: Date) -> Result<bool, TrackerError> {
+        check_date(date)?;
+
+        let animal = self.animal(tag)?;
+        Ok(animal.exit_date().is_none()
+            && animal
+                .clearance_date()
+                .is_none_or(|clearance_date| date >= clearance_date))
+    }
+
+    /// The animal's events, in the order they were recorded.
+    pub fn history(&self, tag: &str) -> Result<&[Event], TrackerError> {
+        Ok(&self.animal(tag)?.events)
+    }
+
+    fn animal(&self, tag: &str) -> Result<&Animal, TrackerError> {
+        self.animals
+            .get(&tag_key(tag)?)
+            .ok_or_else(|| TrackerError::UnknownAnimal(tag.to_owned()))
+    }
+
+    fn animal_mut(&mut self, tag: &str) -> Result<&mut Animal, TrackerError> {
+        self.animals
+            .get_mut(&tag_key(tag)?)
+            .ok_or_else(|| TrackerError::UnknownAnimal(tag.to_owned()))
+    }
+}
+
+/// Validates a tag and converts it to its lookup key.
+fn tag_key(tag: &str) -> Result<String, TrackerError> {
+    if TAG_LENGTH.contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        Ok(tag.to_ascii_uppercase())
+    } else {
+        Err(TrackerError::InvalidTag(tag.to_owned()))
+    }
+}
+
+fn check_date(date: Date) -> Result<(), TrackerError> {
+    if EVENT_YEARS.contains(&date.year()) {
+        Ok(())
+    } else {
+        Err(TrackerError::DateOutOfRange(date))
+    }
+}
+
+---------------------------------------------------------------------------------------------------------
+original main.rs file: 
+
+use livestock_tracker::{Date, Tracker, TrackerError};
+
+fn main() -> Result<(), TrackerError> {
+    let mut tracker = Tracker::new();
+
+    tracker.add_animal("A100")?;
+    report("Add a100 again", tracker.add_animal("a100"));
+
+    tracker.record_weigh_in("A100", Date::new(2026, 3, 1)?, 850)?;
+    tracker.record_treatment("A100", Date::new(2026, 3, 2)?, "Oxytetracycline", 28)?;
+    tracker.record_treatment("A100", Date::new(2026, 3, 10)?, "Penicillin", 10)?;
+
+    // The earlier treatment clears later (March 30), so it governs.
+    let day_before = Date::new(2026, 3, 29)?;
+    let clearance = Date::new(2026, 3, 30)?;
+    for date in [day_before, clearance] {
+        println!("Sellable on {date}? {}", tracker.is_sellable("A100", date)?);
+    }
+
+    report(
+        "Sell during withdrawal",
+        tracker.record_sale("A100", day_before),
+    );
+    report(
+        "Sell on clearance date",
+        tracker.record_sale("A100", clearance),
+    );
+    report(
+        "Backdate a conflicting treatment",
+        tracker.record_treatment("A100", Date::new(2026, 3, 25)?, "Ceftiofur", 14),
+    );
+    report(
+        "Weigh after the sale",
+        tracker.record_weigh_in("A100", Date::new(2026, 4, 1)?, 900),
+    );
+    report(
+        "Record death after the sale",
+        tracker.record_death("A100", clearance),
+    );
+    println!(
+        "Sellable after sale? {}",
+        tracker.is_sellable("A100", clearance)?
+    );
+
+    println!("\nHistory for A100:");
+    for event in tracker.history("A100")? {
+        println!("  {event:?}");
+    }
+
+    Ok(())
+}
+
+fn report(action: &str, result: Result<(), TrackerError>) {
+    match result {
+        Ok(()) => println!("{action}: recorded"),
+        Err(error) => println!("{action}: rejected ({error})"),
+    }
+}
+

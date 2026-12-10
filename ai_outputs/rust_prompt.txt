@@ -1,0 +1,26 @@
+original Rust prompt:
+
+“Write a livestock treatment and withdrawal-period tracker in Rust.
+Requirements:
+1. Track each animal by a unique ear tag of 1-15 letters or digits.
+2. Log treatments, weigh-ins, sales and deaths, each with a date.
+3. Each treatment records a drug name and a withdrawal period of 0-365 whole days.
+4. An animal is not sellable before the treatment date plus the withdrawal days. It can be sold on that date.
+5. When treatments overlap, the latest clearance date applies.
+6. Reject any sale of a non-sellable animal and leave the records unchanged.
+7. Reject any event dated after an animal's sale or death.
+8. Reject a backdated treatment that would make a recorded sale illegal, and report the conflict.
+9. An animal must be added before it has events. Adding a tag twice is an error, ignoring capitalization.
+10. An animal has at most one sale or death in total.
+11. Reject a sale or death dated before an event already recorded for that animal.
+12. A sold or dead animal is never sellable.
+Limits: 1-500 animals; drug names of 1-50 characters; weights of 1-3000 whole pounds; valid event dates from 2020-01-01 through 2035-12-31. Invalid input produces an error and changes nothing.
+Out of scope: saving to disk, separate milk and meat withdrawal periods, multiple users.
+Provide a library with these operations (parameters in this order), plus a short demo program:
+add_animal(tag)
+record_treatment(tag, date, drug, withdrawal_days)
+record_weigh_in(tag, date, weight_lb)
+record_sale(tag, date)
+record_death(tag, date)
+is_sellable(tag, date)
+Write idiomatic code. Use only the standard library, except that one widely used date library is allowed if the language has no date type. Do not write tests.”
