@@ -1,8 +1,35 @@
 
-Claude Sonnet 5.5 gave us two files for Python when prompted: livestock.py and demo.py
+Claude Sonnet 5.5 gave us two files for Python when prompted: livestock.py and demo.py. Below is the word for word response given by Claude, plus the actual file contents labeled as necessary.
+
+Exact output from Claude: 
+
+"I'll check your capstone notes, then write the library and demo and run the demo.
+
+I wrote the tracker as a library, `livestock.py`, with a short demo, `demo.py`. The demo runs on Python 3.13, and after one fix both files pass `mypy --strict`. I wrote no tests, so the demo doesn't verify every rule or limit.
+
+To use it, create a `Herd()` and call the six operations on it, passing dates as `datetime.date`. Run the demo with `python3 demo.py`. Rejected operations raise a subclass of `LivestockError`.
+
+**For your AI-use record:** the first version failed the type check with `"object" has no attribute "date"`. Combining the treatment and weigh-in lists made mypy infer the items as plain `object`. The demo still ran that code path correctly. I changed those lines in `require_can_exit_on` to collect the dates from each list separately, so the delivered file isn't exactly the first draft.
+
+**Judgment calls where the requirements leave room**
+
+| Question | What the code does |
+|---|---|
+| Events on the same day as a sale or death | Allowed, since only later dates are "after". A backdated or same-day treatment must still clear by the sale date. |
+| Treatments for dead animals | Backdated ones are accepted with any withdrawal period. |
+| `is_sellable` for a sold or dead animal | `False` for every date, including dates before the sale or death. |
+| `is_sellable` before a treatment date | `False`, because the date is earlier than that treatment's clearance date. |
+| `is_sellable` outside 2020–2035 | Accepted, because the date limit is applied only to events. |
+| "Letters or digits" in tags | ASCII only. |
+| Capitalization in tags | Ignored in every lookup, not just when adding. |
+| Drug name made only of spaces | Accepted if it is 1–50 characters. |
+
+Check these against the event rules and input limits you approved; where they differ, your approved version should win."
+
+------------------------------------------------------------------------------
 
 original livestock.py response file:
-------------------------------------------------------------------------------
+
 """In-memory tracker for livestock treatments and withdrawal periods.
 
 Tags are matched without regard to capitalization. Every operation validates
